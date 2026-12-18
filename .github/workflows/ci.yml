@@ -25,3 +25,27 @@ jobs:
           }
           if ($failed) { exit 1 }
           Write-Host "All PowerShell scripts parsed cleanly."
+
+  package:
+    runs-on: windows-latest
+    needs: syntax
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build release archive
+        shell: powershell
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $version = "0.0.0-ci.$($env:GITHUB_SHA.Substring(0, 7))"
+          }
+          .\scripts\Build-Release.ps1 -Version $version
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hoi4-achievements-with-mods-${{ github.sha }}
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
