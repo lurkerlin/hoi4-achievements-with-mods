@@ -14,12 +14,17 @@
 .PARAMETER RunAction
   Run one action headlessly (no window): patch or restore. Used for scripting
   and smoke tests.
+
+.PARAMETER Language
+  UI and log language: en or zh. Defaults to the Windows UI language.
 #>
 [CmdletBinding()]
 param(
     [switch]$SelfTest,
     [ValidateSet('patch', 'restore')]
-    [string]$RunAction
+    [string]$RunAction,
+    [ValidateSet('en', 'zh')]
+    [string]$Language
 )
 
 $ErrorActionPreference = 'Stop'
@@ -27,6 +32,63 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 . (Join-Path $PSScriptRoot 'Common.ps1')
+if ($Language) { Set-Hoi4Language $Language | Out-Null }
+
+$script:Hoi4Strings['gui.title'] = @{ en = 'HOI4 Achievements with Mods'; zh = 'HOI4 成就 + Mod 解锁' }
+$script:Hoi4Strings['gui.groupInfo'] = @{ en = 'Game info'; zh = '游戏信息' }
+$script:Hoi4Strings['gui.captionDir'] = @{ en = 'Game folder'; zh = '游戏目录' }
+$script:Hoi4Strings['gui.captionVersion'] = @{ en = 'Game version'; zh = '游戏版本' }
+$script:Hoi4Strings['gui.captionMods'] = @{ en = 'Enabled mods'; zh = '启用 Mod' }
+$script:Hoi4Strings['gui.captionState'] = @{ en = 'Patch state'; zh = '补丁状态' }
+$script:Hoi4Strings['gui.captionTool'] = @{ en = 'Tool / signatures'; zh = '工具 / 签名' }
+$script:Hoi4Strings['gui.captionBackup'] = @{ en = 'Backup state'; zh = '备份状态' }
+$script:Hoi4Strings['gui.btnPatch'] = @{ en = 'Patch'; zh = '打补丁' }
+$script:Hoi4Strings['gui.btnRestore'] = @{ en = 'Restore'; zh = '还原原版' }
+$script:Hoi4Strings['gui.btnRefresh'] = @{ en = 'Refresh'; zh = '刷新信息' }
+$script:Hoi4Strings['gui.btnOpen'] = @{ en = 'Open game folder'; zh = '打开游戏目录' }
+$script:Hoi4Strings['gui.groupLog'] = @{ en = 'Log'; zh = '执行日志' }
+$script:Hoi4Strings['gui.ready'] = @{ en = 'Ready'; zh = '就绪' }
+$script:Hoi4Strings['gui.unknown'] = @{ en = 'Unknown'; zh = '未知' }
+$script:Hoi4Strings['gui.notDownloaded'] = @{ en = 'Not downloaded'; zh = '未下载' }
+$script:Hoi4Strings['gui.cached'] = @{ en = '{0} (cached)'; zh = '{0}（已缓存）' }
+$script:Hoi4Strings['gui.cannotInspect'] = @{ en = 'Cannot inspect: {0}'; zh = '无法检查：{0}' }
+$script:Hoi4Strings['gui.running'] = @{ en = 'hoi4 is running. Close the game completely before continuing.'; zh = '检测到 hoi4 正在运行，请先完全退出游戏再操作。' }
+$script:Hoi4Strings['gui.reusingPatcher'] = @{ en = 'Reusing verified patcher: {0}'; zh = '复用已校验的 patcher：{0}' }
+$script:Hoi4Strings['gui.badPatcherHash'] = @{ en = 'Existing patcher hash mismatch; re-downloading.'; zh = '现有 patcher 哈希不匹配，重新下载。' }
+$script:Hoi4Strings['gui.downloading'] = @{ en = 'Downloading: {0}'; zh = '下载：{0}' }
+$script:Hoi4Strings['gui.downloadingPatcher'] = @{ en = 'Downloading patcher...'; zh = '正在下载 patcher…' }
+$script:Hoi4Strings['gui.shaVerified'] = @{ en = 'SHA-256 verified: {0}'; zh = 'SHA-256 校验通过：{0}' }
+$script:Hoi4Strings['gui.hashMismatchNext'] = @{ en = 'Hash mismatch ({0}); trying the next source.'; zh = '哈希不匹配（{0}），尝试下一个源。' }
+$script:Hoi4Strings['gui.downloadFailed'] = @{ en = 'Download failed: {0}'; zh = '下载失败：{0}' }
+$script:Hoi4Strings['gui.patcherUnavailable'] = @{ en = 'Could not obtain a verified patcher. Download it manually and place it in the game folder.'; zh = '无法获取校验通过的 patcher。可手动下载后放进游戏目录。' }
+$script:Hoi4Strings['gui.gameFolder'] = @{ en = 'Game folder: {0}'; zh = '游戏目录：{0}' }
+$script:Hoi4Strings['gui.restoreRefused'] = @{ en = 'Restore refused: {0}'; zh = '拒绝还原：{0}' }
+$script:Hoi4Strings['gui.restoreHint'] = @{ en = 'Verify game files in Steam to restore a clean exe, or click Patch first to rebuild the backup.'; zh = '请用 Steam 验证游戏完整性恢复原版，或先点“打补丁”重建备份。' }
+$script:Hoi4Strings['gui.runningPatcher'] = @{ en = 'Running: universal-checksum-patcher.exe {0}'; zh = '执行：universal-checksum-patcher.exe {0}' }
+$script:Hoi4Strings['gui.patchNotApplied'] = @{ en = 'Patch did not take effect: {0}'; zh = '补丁未生效：{0}' }
+$script:Hoi4Strings['gui.backupUnusableRebuild'] = @{ en = 'Backup unusable: {0}; rebuilding from the patched exe.'; zh = '备份不可用：{0}；正在从已打补丁的 exe 重建。' }
+$script:Hoi4Strings['gui.patchState'] = @{ en = 'Patch state: {0}'; zh = '补丁状态：{0}' }
+$script:Hoi4Strings['gui.backupState'] = @{ en = 'Backup state: {0}'; zh = '备份状态：{0}' }
+$script:Hoi4Strings['gui.doneHint'] = @{ en = 'Done. Launch Ironman + single player to keep earning achievements.'; zh = '完成。以铁人模式 + 单人启动游戏即可继续解成就。' }
+$script:Hoi4Strings['gui.restoreCheckFailed'] = @{ en = 'Post-restore check failed: {0}'; zh = '还原后检查失败：{0}' }
+$script:Hoi4Strings['gui.restoredOriginal'] = @{ en = 'Restored to the original exe.'; zh = '已还原为原版。' }
+$script:Hoi4Strings['gui.error'] = @{ en = 'Error: {0}'; zh = '错误：{0}' }
+$script:Hoi4Strings['gui.versionWithExe'] = @{ en = '{0} · exe {1}'; zh = '{0} · exe {1}' }
+$script:Hoi4Strings['gui.versionWithRaw'] = @{ en = '{0} (raw {1})'; zh = '{0}（raw {1}）' }
+$script:Hoi4Strings['gui.exeLine'] = @{ en = '{0:N0} bytes · {1:yyyy-MM-dd HH:mm}'; zh = '{0:N0} 字节 · {1:yyyy-MM-dd HH:mm}' }
+$script:Hoi4Strings['gui.modsCount'] = @{ en = '{0}'; zh = '{0} 个' }
+$script:Hoi4Strings['gui.toolLine'] = @{ en = 'universal-checksum-patcher {0} (built-in signatures: hoi4 / eu4 / eu5)'; zh = 'universal-checksum-patcher {0}（内置签名：hoi4 / eu4 / eu5）' }
+$script:Hoi4Strings['gui.gameNotFound'] = @{ en = 'Game not found'; zh = '无法定位游戏' }
+$script:Hoi4Strings['gui.patching'] = @{ en = 'Patching...'; zh = '正在打补丁…' }
+$script:Hoi4Strings['gui.patchDone'] = @{ en = 'Done: patch active'; zh = '完成：补丁已生效' }
+$script:Hoi4Strings['gui.patchCheck'] = @{ en = 'Done, but check the state'; zh = '完成，但状态需要检查' }
+$script:Hoi4Strings['gui.failed'] = @{ en = 'Failed'; zh = '失败' }
+$script:Hoi4Strings['gui.restoring'] = @{ en = 'Restoring...'; zh = '正在还原…' }
+$script:Hoi4Strings['gui.restored'] = @{ en = 'Restored'; zh = '已还原' }
+$script:Hoi4Strings['gui.restoreFailed'] = @{ en = 'Restore failed; see the log'; zh = '还原失败，请查看日志' }
+$script:Hoi4Strings['gui.refreshed'] = @{ en = 'Game info refreshed.'; zh = '已刷新游戏信息。' }
+$script:Hoi4Strings['gui.shownTitle'] = @{ en = 'HOI4 Achievements with Mods · patcher {0}'; zh = 'HOI4 成就 + Mod 解锁 · patcher {0}' }
+$script:Hoi4Strings['gui.shownHint'] = @{ en = 'Game detected on startup; click Patch to apply.'; zh = '启动即自动检测游戏；点“打补丁”执行。' }
 
 $script:LogBox      = $null
 $script:StatusLabel = $null
@@ -48,18 +110,19 @@ function Get-GameInfo {
     param([string]$Dir)
 
     $exe = Join-Path $Dir 'hoi4.exe'
+    $unknown = Get-Hoi4Text 'gui.unknown'
     $info = [ordered]@{
         Dir        = $Dir
         Exe        = $exe
-        Version    = '未知'
+        Version    = $unknown
         RawVersion = ''
         ExeVersion = ''
         ExeSize    = 0
         ExeTime    = $null
         Mods       = 0
-        State      = '未知'
-        Backup     = '未知'
-        Patcher    = '未下载'
+        State      = $unknown
+        Backup     = $unknown
+        Patcher    = (Get-Hoi4Text 'gui.notDownloaded')
     }
 
     $ls = Join-Path $Dir 'launcher-settings.json'
@@ -87,7 +150,7 @@ function Get-GameInfo {
 
     $p = Join-Path $Dir $PatcherAsset
     if (Test-Path -LiteralPath $p) {
-        $info.Patcher = "$PatcherVersion（已缓存）"
+        $info.Patcher = Get-Hoi4Text 'gui.cached' @($PatcherVersion)
     }
 
     if (Test-Path -LiteralPath $exe) {
@@ -97,7 +160,7 @@ function Get-GameInfo {
             $info.ExeVersion = [string]$gate.Version
             $info.Backup = (Get-Hoi4BackupState -ExePath $exe -ExeGate $gate).Reason
         } catch {
-            $info.State = "无法检查：$($_.Exception.Message)"
+            $info.State = Get-Hoi4Text 'gui.cannotInspect' @($_.Exception.Message)
             $info.Backup = $info.State
         }
     }
@@ -107,7 +170,7 @@ function Get-GameInfo {
 function Assert-NotRunning {
     $p = @(Get-Process -Name 'hoi4' -ErrorAction SilentlyContinue)
     if ($p.Count -gt 0) {
-        Write-UiLog '检测到 hoi4 正在运行，请先完全退出游戏再操作。'
+        Write-UiLog (Get-Hoi4Text 'gui.running')
         return $false
     }
     return $true
@@ -120,18 +183,18 @@ function Get-PatcherWithUi {
     if (Test-Path -LiteralPath $dest) {
         $h = Get-Sha256Hex -Path $dest
         if ($h -eq $PatcherSha256) {
-            Write-UiLog "复用已校验的 patcher：$dest"
+            Write-UiLog (Get-Hoi4Text 'gui.reusingPatcher' @($dest))
             return $dest
         }
-        Write-UiLog '现有 patcher 哈希不匹配，重新下载。'
+        Write-UiLog (Get-Hoi4Text 'gui.badPatcherHash')
     }
 
     $urls = @($PatcherRelease) + $PatcherMirrors
     $tmp = Join-Path $env:TEMP ("ucp-gui-{0}.exe" -f [guid]::NewGuid().ToString('N'))
 
     foreach ($u in $urls) {
-        Write-UiLog "下载：$u"
-        if ($script:StatusLabel) { $script:StatusLabel.Text = '正在下载 patcher…' }
+        Write-UiLog (Get-Hoi4Text 'gui.downloading' @($u))
+        if ($script:StatusLabel) { $script:StatusLabel.Text = Get-Hoi4Text 'gui.downloadingPatcher' }
         [System.Windows.Forms.Application]::DoEvents()
         $wc = New-Object System.Net.WebClient
         $wc.Headers.Add('User-Agent', 'Mozilla/5.0')
@@ -145,18 +208,18 @@ function Get-PatcherWithUi {
             $h = Get-Sha256Hex -Path $tmp
             if ($h -eq $PatcherSha256) {
                 Move-Item -LiteralPath $tmp -Destination $dest -Force
-                Write-UiLog "SHA-256 校验通过：$h"
+                Write-UiLog (Get-Hoi4Text 'gui.shaVerified' @($h))
                 return $dest
             }
-            Write-UiLog "哈希不匹配（$h），尝试下一个源。"
+            Write-UiLog (Get-Hoi4Text 'gui.hashMismatchNext' @($h))
         } catch {
-            Write-UiLog "下载失败：$($_.Exception.Message)"
+            Write-UiLog (Get-Hoi4Text 'gui.downloadFailed' @($_.Exception.Message))
         } finally {
             $wc.Dispose()
             if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         }
     }
-    throw '无法获取校验通过的 patcher。可手动下载后放进游戏目录。'
+    throw (Get-Hoi4Text 'gui.patcherUnavailable')
 }
 
 function Invoke-Workflow {
@@ -165,13 +228,13 @@ function Invoke-Workflow {
     if (-not (Assert-NotRunning)) { return 1 }
     $dir = Find-Hoi4Dir
     $exe = Join-Path $dir 'hoi4.exe'
-    Write-UiLog "游戏目录：$dir"
+    Write-UiLog (Get-Hoi4Text 'gui.gameFolder' @($dir))
 
     if ($Action -eq 'restore') {
         $bak = Get-Hoi4BackupState -ExePath $exe
         if (-not $bak.Usable) {
-            Write-UiLog "拒绝还原：$($bak.Reason)"
-            Write-UiLog '请用 Steam 验证游戏完整性恢复原版，或先点“打补丁”重建备份。'
+            Write-UiLog (Get-Hoi4Text 'gui.restoreRefused' @($bak.Reason))
+            Write-UiLog (Get-Hoi4Text 'gui.restoreHint')
             return 1
         }
     } else {
@@ -179,7 +242,7 @@ function Invoke-Workflow {
     }
 
     $patcher = Get-PatcherWithUi -GameDir $dir
-    Write-UiLog "执行：universal-checksum-patcher.exe $Action"
+    Write-UiLog (Get-Hoi4Text 'gui.runningPatcher' @($Action))
     $out = @(& $patcher $Action $exe 2>&1)
     foreach ($line in $out) {
         $clean = (Remove-AnsiText ([string]$line)).TrimEnd()
@@ -190,26 +253,28 @@ function Invoke-Workflow {
 
     if ($Action -eq 'patch') {
         if ($gate.Status -ne 'patched') {
-            Write-UiLog "补丁未生效：$(Format-Hoi4GateState $gate)"
+            Write-UiLog (Get-Hoi4Text 'gui.patchNotApplied' @((Format-Hoi4GateState $gate)))
             return 1
         }
         $bak = Get-Hoi4BackupState -ExePath $exe -ExeGate $gate
         if (-not $bak.Usable) {
-            Write-UiLog "备份不可用：$($bak.Reason)；正在从已打补丁的 exe 重建。"
+            Write-UiLog (Get-Hoi4Text 'gui.backupUnusableRebuild' @($bak.Reason))
             New-Hoi4BackupFromPatched -ExePath $exe -Log { param($m) Write-UiLog $m }
             $bak = Get-Hoi4BackupState -ExePath $exe -ExeGate $gate
         }
-        Write-UiLog "补丁状态：$(Format-Hoi4GateState $gate)$(if ($gate.Version) { "（$($gate.Version)）" })"
-        Write-UiLog "备份状态：$($bak.Reason)"
-        Write-UiLog '完成。以铁人模式 + 单人启动游戏即可继续解成就。'
+        $stateText = Format-Hoi4GateState $gate
+        if ($gate.Version) { $stateText = "$stateText ($($gate.Version))" }
+        Write-UiLog (Get-Hoi4Text 'gui.patchState' @($stateText))
+        Write-UiLog (Get-Hoi4Text 'gui.backupState' @($bak.Reason))
+        Write-UiLog (Get-Hoi4Text 'gui.doneHint')
         return 0
     }
 
     if ($gate.Status -ne 'unpatched') {
-        Write-UiLog "还原后检查失败：$(Format-Hoi4GateState $gate)"
+        Write-UiLog (Get-Hoi4Text 'gui.restoreCheckFailed' @((Format-Hoi4GateState $gate)))
         return 1
     }
-    Write-UiLog '已还原为原版。'
+    Write-UiLog (Get-Hoi4Text 'gui.restoredOriginal')
     return 0
 }
 
@@ -237,24 +302,26 @@ if ($RunAction) {
     try {
         exit (Invoke-Workflow -Action $RunAction)
     } catch {
-        Write-Host "错误：$($_.Exception.Message)"
+        Write-Host (Get-Hoi4Text 'gui.error' @($_.Exception.Message))
         exit 1
     }
 }
 
 # ---------------------------------------------------------------- UI ------
 
+$uiFont = if ((Get-Hoi4Language) -eq 'zh') { 'Microsoft YaHei UI' } else { 'Segoe UI' }
+
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'HOI4 成就 + Mod 解锁'
+$form.Text = Get-Hoi4Text 'gui.title'
 $form.ClientSize = New-Object System.Drawing.Size(780, 680)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'Sizable'
 $form.MaximizeBox = $false
-$form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+$form.Font = New-Object System.Drawing.Font($uiFont, 9)
 $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 
 $grpInfo = New-Object System.Windows.Forms.GroupBox
-$grpInfo.Text = '游戏信息'
+$grpInfo.Text = Get-Hoi4Text 'gui.groupInfo'
 $grpInfo.Location = New-Object System.Drawing.Point(12, 10)
 $grpInfo.Size = New-Object System.Drawing.Size(756, 206)
 $form.Controls.Add($grpInfo)
@@ -276,41 +343,41 @@ function New-InfoRow {
     return $val
 }
 
-$lblGame    = New-InfoRow $grpInfo 26 '游戏目录'
-$lblVersion = New-InfoRow $grpInfo 52 '游戏版本'
+$lblGame    = New-InfoRow $grpInfo 26 (Get-Hoi4Text 'gui.captionDir')
+$lblVersion = New-InfoRow $grpInfo 52 (Get-Hoi4Text 'gui.captionVersion')
 $lblExe     = New-InfoRow $grpInfo 78 'hoi4.exe'
-$lblMods    = New-InfoRow $grpInfo 104 '启用 Mod'
-$lblState   = New-InfoRow $grpInfo 130 '补丁状态'
-$lblTool    = New-InfoRow $grpInfo 156 '工具 / 签名'
-$lblBackup  = New-InfoRow $grpInfo 182 '备份状态'
+$lblMods    = New-InfoRow $grpInfo 104 (Get-Hoi4Text 'gui.captionMods')
+$lblState   = New-InfoRow $grpInfo 130 (Get-Hoi4Text 'gui.captionState')
+$lblTool    = New-InfoRow $grpInfo 156 (Get-Hoi4Text 'gui.captionTool')
+$lblBackup  = New-InfoRow $grpInfo 182 (Get-Hoi4Text 'gui.captionBackup')
 
 $btnPatch = New-Object System.Windows.Forms.Button
-$btnPatch.Text = '打补丁'
+$btnPatch.Text = Get-Hoi4Text 'gui.btnPatch'
 $btnPatch.Location = New-Object System.Drawing.Point(12, 226)
 $btnPatch.Size = New-Object System.Drawing.Size(150, 38)
-$btnPatch.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10, [System.Drawing.FontStyle]::Bold)
+$btnPatch.Font = New-Object System.Drawing.Font($uiFont, 10, [System.Drawing.FontStyle]::Bold)
 $form.Controls.Add($btnPatch)
 
 $btnRestore = New-Object System.Windows.Forms.Button
-$btnRestore.Text = '还原原版'
+$btnRestore.Text = Get-Hoi4Text 'gui.btnRestore'
 $btnRestore.Location = New-Object System.Drawing.Point(172, 226)
 $btnRestore.Size = New-Object System.Drawing.Size(120, 38)
 $form.Controls.Add($btnRestore)
 
 $btnRefresh = New-Object System.Windows.Forms.Button
-$btnRefresh.Text = '刷新信息'
+$btnRefresh.Text = Get-Hoi4Text 'gui.btnRefresh'
 $btnRefresh.Location = New-Object System.Drawing.Point(302, 226)
 $btnRefresh.Size = New-Object System.Drawing.Size(110, 38)
 $form.Controls.Add($btnRefresh)
 
 $btnOpen = New-Object System.Windows.Forms.Button
-$btnOpen.Text = '打开游戏目录'
+$btnOpen.Text = Get-Hoi4Text 'gui.btnOpen'
 $btnOpen.Location = New-Object System.Drawing.Point(422, 226)
 $btnOpen.Size = New-Object System.Drawing.Size(140, 38)
 $form.Controls.Add($btnOpen)
 
 $grpLog = New-Object System.Windows.Forms.GroupBox
-$grpLog.Text = '执行日志'
+$grpLog.Text = Get-Hoi4Text 'gui.groupLog'
 $grpLog.Location = New-Object System.Drawing.Point(12, 274)
 $grpLog.Size = New-Object System.Drawing.Size(756, 370)
 $grpLog.Anchor = 'Top,Left,Right,Bottom'
@@ -331,7 +398,7 @@ $script:LogBox = $logBox
 
 $status = New-Object System.Windows.Forms.StatusStrip
 $statusLabel = New-Object System.Windows.Forms.ToolStripStatusLabel
-$statusLabel.Text = '就绪'
+$statusLabel.Text = Get-Hoi4Text 'gui.ready'
 $status.Items.Add($statusLabel) | Out-Null
 $form.Controls.Add($status)
 $script:StatusLabel = $statusLabel
@@ -344,12 +411,12 @@ function Update-GameInfo {
         $info = Get-GameInfo -Dir $dir
         $lblGame.Text = $info.Dir
         $lblVersion.Text =
-            if ($info.ExeVersion) { "$($info.Version) · exe $($info.ExeVersion)" }
-            else { "$($info.Version)（raw $($info.RawVersion)）" }
-        $lblExe.Text = ('{0:N0} 字节 · {1:yyyy-MM-dd HH:mm}' -f $info.ExeSize, $info.ExeTime)
-        $lblMods.Text = "$($info.Mods) 个"
+            if ($info.ExeVersion) { Get-Hoi4Text 'gui.versionWithExe' @($info.Version, $info.ExeVersion) }
+            else { Get-Hoi4Text 'gui.versionWithRaw' @($info.Version, $info.RawVersion) }
+        $lblExe.Text = Get-Hoi4Text 'gui.exeLine' @($info.ExeSize, $info.ExeTime)
+        $lblMods.Text = Get-Hoi4Text 'gui.modsCount' @($info.Mods)
         $lblState.Text = $info.State
-        $lblTool.Text = "universal-checksum-patcher $PatcherVersion（内置签名：hoi4 / eu4 / eu5）"
+        $lblTool.Text = Get-Hoi4Text 'gui.toolLine' @($PatcherVersion)
         $lblBackup.Text = $info.Backup
         return $info
     } catch {
@@ -357,7 +424,7 @@ function Update-GameInfo {
         $lblVersion.Text = '-'
         $lblExe.Text = '-'
         $lblMods.Text = '-'
-        $lblState.Text = '无法定位游戏'
+        $lblState.Text = Get-Hoi4Text 'gui.gameNotFound'
         $lblTool.Text = "universal-checksum-patcher $PatcherVersion"
         $lblBackup.Text = '-'
         return $null
@@ -376,14 +443,15 @@ function Set-Busy {
 function Start-Patch {
     if ($script:IsWorking) { return }
     Set-Busy $true
-    $script:StatusLabel.Text = '正在打补丁…'
+    $script:StatusLabel.Text = Get-Hoi4Text 'gui.patching'
     try {
         $rc = Invoke-Workflow -Action 'patch'
-        $script:StatusLabel.Text = if ($rc -eq 0) { '完成：补丁已生效' } else { '完成，但状态需要检查' }
+        $script:StatusLabel.Text =
+            if ($rc -eq 0) { Get-Hoi4Text 'gui.patchDone' } else { Get-Hoi4Text 'gui.patchCheck' }
         Update-GameInfo | Out-Null
     } catch {
-        Write-UiLog "错误：$($_.Exception.Message)"
-        $script:StatusLabel.Text = '失败'
+        Write-UiLog (Get-Hoi4Text 'gui.error' @($_.Exception.Message))
+        $script:StatusLabel.Text = Get-Hoi4Text 'gui.failed'
     } finally {
         Set-Busy $false
     }
@@ -392,14 +460,15 @@ function Start-Patch {
 function Start-Restore {
     if ($script:IsWorking) { return }
     Set-Busy $true
-    $script:StatusLabel.Text = '正在还原…'
+    $script:StatusLabel.Text = Get-Hoi4Text 'gui.restoring'
     try {
         $rc = Invoke-Workflow -Action 'restore'
-        $script:StatusLabel.Text = if ($rc -eq 0) { '已还原' } else { '还原失败，请查看日志' }
+        $script:StatusLabel.Text =
+            if ($rc -eq 0) { Get-Hoi4Text 'gui.restored' } else { Get-Hoi4Text 'gui.restoreFailed' }
         Update-GameInfo | Out-Null
     } catch {
-        Write-UiLog "错误：$($_.Exception.Message)"
-        $script:StatusLabel.Text = '失败'
+        Write-UiLog (Get-Hoi4Text 'gui.error' @($_.Exception.Message))
+        $script:StatusLabel.Text = Get-Hoi4Text 'gui.failed'
     } finally {
         Set-Busy $false
     }
@@ -407,16 +476,16 @@ function Start-Restore {
 
 $btnPatch.Add_Click({ Start-Patch })
 $btnRestore.Add_Click({ Start-Restore })
-$btnRefresh.Add_Click({ Update-GameInfo | Out-Null; Write-UiLog '已刷新游戏信息。'; $script:StatusLabel.Text = '就绪' })
+$btnRefresh.Add_Click({ Update-GameInfo | Out-Null; Write-UiLog (Get-Hoi4Text 'gui.refreshed'); $script:StatusLabel.Text = Get-Hoi4Text 'gui.ready' })
 $btnOpen.Add_Click({
-    try { Start-Process explorer.exe (Find-Hoi4Dir) } catch { Write-UiLog "错误：$($_.Exception.Message)" }
+    try { Start-Process explorer.exe (Find-Hoi4Dir) } catch { Write-UiLog (Get-Hoi4Text 'gui.error' @($_.Exception.Message)) }
 })
 
 $form.Add_Shown({
-    Write-UiLog "HOI4 成就 + Mod 解锁 · patcher $PatcherVersion"
-    Write-UiLog '启动即自动检测游戏；点“打补丁”执行。'
+    Write-UiLog (Get-Hoi4Text 'gui.shownTitle' @($PatcherVersion))
+    Write-UiLog (Get-Hoi4Text 'gui.shownHint')
     Update-GameInfo | Out-Null
-    $script:StatusLabel.Text = '就绪'
+    $script:StatusLabel.Text = Get-Hoi4Text 'gui.ready'
 })
 
 [void]$form.ShowDialog()

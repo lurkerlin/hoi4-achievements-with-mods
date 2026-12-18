@@ -14,6 +14,89 @@ $PatcherMirrors = @(
     "https://ghfast.top/$PatcherRelease"
 )
 
+# ---------------------------------------------------------------------------
+# Localization. English by default; Chinese when the Windows UI is Chinese,
+# or when -Language / HOI4_PATCH_LANG asks for it.
+# ---------------------------------------------------------------------------
+
+$script:Hoi4Language = $null
+
+$script:Hoi4Strings = @{
+    'common.gameNotFound'          = @{ en = "Hearts of Iron IV not found. Pass -GameDir '<game folder>' (the one containing hoi4.exe)."; zh = "未找到 Hearts of Iron IV。请用 -GameDir 指定游戏目录（包含 hoi4.exe）。" }
+    'common.existingPatcherStale'  = @{ en = 'Existing {0} has the wrong hash; re-downloading.'; zh = '现有 {0} 哈希不匹配，重新下载。' }
+    'common.downloading'           = @{ en = 'Downloading {0}'; zh = '下载：{0}' }
+    'common.verified'              = @{ en = 'Verified SHA-256: {0}'; zh = 'SHA-256 校验通过：{0}' }
+    'common.hashMismatch'          = @{ en = 'Hash mismatch from {0} (got {1})'; zh = '哈希不匹配（{0}，得到 {1}）' }
+    'common.downloadFailed'        = @{ en = 'Download failed from {0}: {1}'; zh = '下载失败（{0}）：{1}' }
+    'common.patcherUnavailable'    = @{ en = "Could not obtain a verified {0}. Download it manually from {1} and place it in '{2}'."; zh = "无法获取校验通过的 {0}。请从 {1} 手动下载并放进 '{2}'。" }
+    'gate.patched'                 = @{ en = 'Patched (gate signature verified)'; zh = '已打补丁（gate 签名验证通过）' }
+    'gate.unpatched'               = @{ en = 'Not patched'; zh = '未打补丁' }
+    'gate.unsupported'             = @{ en = 'Unsupported version (no unique gate found)'; zh = '版本不支持（未找到唯一 gate）' }
+    'gate.ambiguous'               = @{ en = 'Unexpected: {0}'; zh = '异常：{0}' }
+    'gate.error'                   = @{ en = 'Cannot inspect: {0}'; zh = '无法检查：{0}' }
+    'backup.none'                  = @{ en = 'No backup'; zh = '无备份' }
+    'backup.versionNote'           = @{ en = 'version {0}'; zh = '版本 {0}' }
+    'backup.versionOldNote'        = @{ en = 'backup {0}, current {1}'; zh = '备份 {0}，当前 {1}' }
+    'backup.oldVersionSize'        = @{ en = 'Old-version backup ({0}; size differs)'; zh = '旧版本备份（{0}；大小不同）' }
+    'backup.sizeDiffSameVer'       = @{ en = 'Backup size differs (both {0}; corrupted or from another install?)'; zh = '备份大小不同（版本均为 {0}，可能损坏或不同安装）' }
+    'backup.oldVersionSizeOnly'    = @{ en = 'Old-version backup (size differs; restoring would downgrade the game)'; zh = '旧版本备份（大小不同，还原会降级游戏）' }
+    'backup.notRestorable'         = @{ en = 'Backup cannot be used to restore: {0}'; zh = '备份不可用于还原：{0}' }
+    'backup.oldVersion'            = @{ en = 'Old-version backup ({0})'; zh = '旧版本备份（{0}）' }
+    'backup.cannotVerifyExe'       = @{ en = 'Cannot verify current exe: {0}'; zh = '无法验证当前 exe：{0}' }
+    'backup.gateOffsetMismatch'    = @{ en = 'Backup is from another build (gate offset differs; refusing to restore)'; zh = '备份来自另一构建（gate 偏移不同，拒绝还原）' }
+    'backup.usableWithVersion'     = @{ en = 'Matches current version ({0}; safe to restore)'; zh = '与当前版本匹配（{0}，可还原）' }
+    'backup.usable'                = @{ en = 'Matches current version (safe to restore)'; zh = '与当前版本匹配（可还原）' }
+    'backup.staleKept'             = @{ en = 'Stale backup ({0}) kept as {1}'; zh = '旧备份不可用（{0}），已保留为 {1}' }
+    'backup.notPatched'            = @{ en = 'hoi4.exe is not in a patched state ({0}); cannot rebuild the backup.'; zh = 'hoi4.exe 不是已打补丁状态（{0}），无法据此重建备份。' }
+    'backup.offsetOutOfRange'      = @{ en = 'Gate offset out of range; refusing to rebuild the backup.'; zh = 'gate 偏移越界，拒绝重建备份。' }
+    'backup.badGateBytes'          = @{ en = 'Gate bytes are not 31 C0; refusing to rebuild the backup.'; zh = 'gate 字节不是 31 C0，拒绝重建备份。' }
+    'backup.selfCheckFailed'       = @{ en = 'Backup self-check failed: the gate did not revert to 85 C0.'; zh = '重建备份自检失败：gate 未能还原为 85 C0。' }
+    'backup.prevKept'              = @{ en = 'Previous backup kept as {0}'; zh = '原有备份已保留为 {0}' }
+    'backup.rebuilt'               = @{ en = 'Rebuilt hoi4.exe.backup (offset 0x{0:X}: 31 C0 -> 85 C0)'; zh = '已重建 hoi4.exe.backup（偏移 0x{0:X}：31 C0 → 85 C0）' }
+    'game.running'                 = @{ en = 'hoi4 is running. Close the game completely before continuing.'; zh = '检测到 hoi4 正在运行，请先完全退出游戏再操作。' }
+}
+
+function Get-Hoi4Language {
+    if ($script:Hoi4Language) { return $script:Hoi4Language }
+
+    $override = [string]$env:HOI4_PATCH_LANG
+    if ($override) {
+        $norm = $override.Trim().ToLowerInvariant()
+        if ($norm.StartsWith('zh')) { $script:Hoi4Language = 'zh'; return 'zh' }
+        if ($norm.StartsWith('en')) { $script:Hoi4Language = 'en'; return 'en' }
+    }
+
+    $ui = 'en'
+    try { $ui = [System.Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName } catch { }
+    $script:Hoi4Language = if ($ui -eq 'zh') { 'zh' } else { 'en' }
+    return $script:Hoi4Language
+}
+
+function Set-Hoi4Language {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateSet('en', 'zh')][string]$Language)
+    $script:Hoi4Language = $Language
+    return $script:Hoi4Language
+}
+
+function Get-Hoi4Text {
+    param(
+        [Parameter(Mandatory)][string]$Key,
+        [object[]]$FormatArgs
+    )
+
+    $entry = $script:Hoi4Strings[$Key]
+    if (-not $entry) { return $Key }
+
+    $lang = Get-Hoi4Language
+    $text = $entry[$lang]
+    if (-not $text) { $text = $entry['en'] }
+    if ($null -ne $FormatArgs -and $FormatArgs.Count -gt 0) {
+        return ($text -f $FormatArgs)
+    }
+    return $text
+}
+
 function Get-Sha256Hex {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
@@ -77,7 +160,7 @@ function Find-Hoi4Dir {
             return (Resolve-Path -LiteralPath $c).Path
         }
     }
-    throw "Hearts of Iron IV not found. Pass -GameDir '<game folder>' (the one containing hoi4.exe)."
+    throw (Get-Hoi4Text 'common.gameNotFound')
 }
 
 function Get-PatcherExe {
@@ -91,7 +174,7 @@ function Get-PatcherExe {
     if (-not $Force -and (Test-Path -LiteralPath $dest)) {
         $h = Get-Sha256Hex -Path $dest
         if ($h -eq $PatcherSha256) { return $dest }
-        Write-Warning "Existing $PatcherAsset has the wrong hash; re-downloading."
+        Write-Warning (Get-Hoi4Text 'common.existingPatcherStale' @($PatcherAsset))
     }
 
     $urls = @($PatcherRelease) + $PatcherMirrors
@@ -99,23 +182,23 @@ function Get-PatcherExe {
 
     foreach ($u in $urls) {
         try {
-            Write-Host "Downloading $u" -ForegroundColor Cyan
+            Write-Host (Get-Hoi4Text 'common.downloading' @($u)) -ForegroundColor Cyan
             Invoke-WebRequest -Uri $u -OutFile $tmp -UseBasicParsing -TimeoutSec 180
             $h = Get-Sha256Hex -Path $tmp
             if ($h -eq $PatcherSha256) {
                 Move-Item -LiteralPath $tmp -Destination $dest -Force
-                Write-Host "Verified SHA-256: $h" -ForegroundColor Green
+                Write-Host (Get-Hoi4Text 'common.verified' @($h)) -ForegroundColor Green
                 return $dest
             }
-            Write-Warning "Hash mismatch from $u (got $h)"
+            Write-Warning (Get-Hoi4Text 'common.hashMismatch' @($u, $h))
         } catch {
-            Write-Warning "Download failed from $u : $($_.Exception.Message)"
+            Write-Warning (Get-Hoi4Text 'common.downloadFailed' @($u, $_.Exception.Message))
         } finally {
             if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         }
     }
 
-    throw "Could not obtain a verified $PatcherAsset. Download it manually from $PatcherRelease and place it in '$GameDir'."
+    throw (Get-Hoi4Text 'common.patcherUnavailable' @($PatcherAsset, $PatcherRelease, $GameDir))
 }
 
 # ---------------------------------------------------------------------------
@@ -420,11 +503,11 @@ function Format-Hoi4GateState {
     param([Parameter(Mandatory)]$Gate)
 
     switch ([string]$Gate.Status) {
-        'patched'     { return '已打补丁（gate 签名验证通过）' }
-        'unpatched'   { return '未打补丁' }
-        'unsupported' { return '版本不支持（未找到唯一 gate）' }
-        'ambiguous'   { return "异常：$($Gate.Message)" }
-        'error'       { return "无法检查：$($Gate.Message)" }
+        'patched'     { return (Get-Hoi4Text 'gate.patched') }
+        'unpatched'   { return (Get-Hoi4Text 'gate.unpatched') }
+        'unsupported' { return (Get-Hoi4Text 'gate.unsupported') }
+        'ambiguous'   { return (Get-Hoi4Text 'gate.ambiguous' @($Gate.Message)) }
+        'error'       { return (Get-Hoi4Text 'gate.error' @($Gate.Message)) }
         default       { return [string]$Gate.Status }
     }
 }
@@ -441,7 +524,7 @@ function Get-Hoi4BackupState {
         Path   = $bak
         Exists = $false
         Usable = $false
-        Reason = '无备份'
+        Reason = (Get-Hoi4Text 'backup.none')
         Gate   = $null
     }
     if (-not (Test-Path -LiteralPath $bak -PathType Leaf)) { return $state }
@@ -455,40 +538,44 @@ function Get-Hoi4BackupState {
     $bakVer = [string]$bakGate.Version
     $verNote = ''
     if ($exeVer -and $bakVer) {
-        $verNote = if ($exeVer -eq $bakVer) { "版本 $exeVer" } else { "备份 $bakVer，当前 $exeVer" }
+        $verNote =
+            if ($exeVer -eq $bakVer) { Get-Hoi4Text 'backup.versionNote' @($exeVer) }
+            else { Get-Hoi4Text 'backup.versionOldNote' @($bakVer, $exeVer) }
     }
 
     $exeLen = (Get-Item -LiteralPath $ExePath).Length
     $bakLen = (Get-Item -LiteralPath $bak).Length
     if ($bakLen -ne $exeLen) {
         $state.Reason =
-            if ($exeVer -and $bakVer -and $exeVer -ne $bakVer) { "旧版本备份（$verNote；大小不同）" }
-            elseif ($exeVer -and $bakVer) { "备份大小不同（版本均为 $exeVer，可能损坏或不同安装）" }
-            else { '旧版本备份（大小不同，还原会降级游戏）' }
+            if ($exeVer -and $bakVer -and $exeVer -ne $bakVer) { Get-Hoi4Text 'backup.oldVersionSize' @($verNote) }
+            elseif ($exeVer -and $bakVer) { Get-Hoi4Text 'backup.sizeDiffSameVer' @($exeVer) }
+            else { Get-Hoi4Text 'backup.oldVersionSizeOnly' }
         return $state
     }
 
     if ($bakGate.Status -ne 'unpatched') {
-        $state.Reason = "备份不可用于还原：$(Format-Hoi4GateState $bakGate)"
+        $state.Reason = Get-Hoi4Text 'backup.notRestorable' @((Format-Hoi4GateState $bakGate))
         return $state
     }
 
     if ($exeVer -and $bakVer -and $exeVer -ne $bakVer) {
-        $state.Reason = "旧版本备份（$verNote）"
+        $state.Reason = Get-Hoi4Text 'backup.oldVersion' @($verNote)
         return $state
     }
 
     if ($exeGate.Status -ne 'patched' -and $exeGate.Status -ne 'unpatched') {
-        $state.Reason = "无法验证当前 exe：$(Format-Hoi4GateState $exeGate)"
+        $state.Reason = Get-Hoi4Text 'backup.cannotVerifyExe' @((Format-Hoi4GateState $exeGate))
         return $state
     }
     if ($exeGate.GateOffset -ne $bakGate.GateOffset) {
-        $state.Reason = '备份来自另一构建（gate 偏移不同，拒绝还原）'
+        $state.Reason = Get-Hoi4Text 'backup.gateOffsetMismatch'
         return $state
     }
 
     $state.Usable = $true
-    $state.Reason = if ($verNote -and $exeVer -eq $bakVer) { "与当前版本匹配（$verNote，可还原）" } else { '与当前版本匹配（可还原）' }
+    $state.Reason =
+        if ($verNote -and $exeVer -eq $bakVer) { Get-Hoi4Text 'backup.usableWithVersion' @($verNote) }
+        else { Get-Hoi4Text 'backup.usable' }
     return $state
 }
 
@@ -508,7 +595,7 @@ function Move-Hoi4StaleBackup {
     $dest = "$bak.old-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
     if (Test-Path -LiteralPath $dest) { $dest = "$dest-$([guid]::NewGuid().ToString('N').Substring(0, 6))" }
     Move-Item -LiteralPath $bak -Destination $dest
-    if ($Log) { & $Log "旧备份不可用（$($state.Reason)），已保留为 $(Split-Path $dest -Leaf)" }
+    if ($Log) { & $Log (Get-Hoi4Text 'backup.staleKept' @($state.Reason, (Split-Path $dest -Leaf))) }
     return $dest
 }
 
@@ -521,13 +608,13 @@ function New-Hoi4BackupFromPatched {
 
     $gate = Get-Hoi4GateState -ExePath $ExePath
     if ($gate.Status -ne 'patched') {
-        throw "hoi4.exe 不是已打补丁状态（$(Format-Hoi4GateState $gate)），无法据此重建备份。"
+        throw (Get-Hoi4Text 'backup.notPatched' @((Format-Hoi4GateState $gate)))
     }
 
     $off = [int]$gate.GateOffset
     $bytes = [System.IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $ExePath).Path)
-    if ($off -lt 0 -or $off + 2 -gt $bytes.Length) { throw 'gate 偏移越界，拒绝重建备份。' }
-    if ($bytes[$off] -ne 0x31 -or $bytes[$off + 1] -ne 0xC0) { throw 'gate 字节不是 31 C0，拒绝重建备份。' }
+    if ($off -lt 0 -or $off + 2 -gt $bytes.Length) { throw (Get-Hoi4Text 'backup.offsetOutOfRange') }
+    if ($bytes[$off] -ne 0x31 -or $bytes[$off + 1] -ne 0xC0) { throw (Get-Hoi4Text 'backup.badGateBytes') }
     $bytes[$off] = 0x85
 
     $dir = Split-Path -Parent (Resolve-Path -LiteralPath $ExePath).Path
@@ -537,19 +624,19 @@ function New-Hoi4BackupFromPatched {
         [System.IO.File]::WriteAllBytes($tmp, $bytes)
         $check = Get-Hoi4GateState -ExePath $tmp
         if ($check.Status -ne 'unpatched' -or $check.GateOffset -ne $off) {
-            throw '重建备份自检失败：gate 未能还原为 85 C0。'
+            throw (Get-Hoi4Text 'backup.selfCheckFailed')
         }
         if (Test-Path -LiteralPath $bak -PathType Leaf) {
             $dest = "$bak.old-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
             if (Test-Path -LiteralPath $dest) { $dest = "$dest-$([guid]::NewGuid().ToString('N').Substring(0, 6))" }
             Move-Item -LiteralPath $bak -Destination $dest
-            if ($Log) { & $Log "原有备份已保留为 $(Split-Path $dest -Leaf)" }
+            if ($Log) { & $Log (Get-Hoi4Text 'backup.prevKept' @((Split-Path $dest -Leaf))) }
         }
         Move-Item -LiteralPath $tmp -Destination $bak
     } finally {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
     }
-    if ($Log) { & $Log ("已重建 hoi4.exe.backup（偏移 0x{0:X}：31 C0 → 85 C0）" -f $off) }
+    if ($Log) { & $Log (Get-Hoi4Text 'backup.rebuilt' @($off)) }
 }
 
 function Remove-AnsiText {
@@ -561,6 +648,6 @@ function Remove-AnsiText {
 function Assert-Hoi4NotRunning {
     $p = @(Get-Process -Name 'hoi4' -ErrorAction SilentlyContinue)
     if ($p.Count -gt 0) {
-        throw '检测到 hoi4 正在运行，请先完全退出游戏再操作。'
+        throw (Get-Hoi4Text 'game.running')
     }
 }

@@ -1,25 +1,27 @@
-# 原理：为什么 1 个字节就能解锁成就
+# How it works: why 1 byte unlocks achievements
 
-## 问题
+[English](how-it-works.md) | [简体中文](how-it-works.zh-CN.md)
 
-HOI4 的 Steam 成就在铁人单人下解锁。游戏启动时计算文件校验和；任何改变校验和的 mod 会把"游戏未被修改"置为 false，成就被禁用。
+## The problem
 
-## 门（checksum gate）
+Steam achievements in HOI4 unlock in Ironman single player. On startup the game computes a file checksum; any mod that changes the checksum marks "game not modified" as false, and achievements are disabled.
 
-`hoi4.exe` 中 `gameapplication.cpp` 的判断形状：
+## The gate (checksum gate)
+
+In `hoi4.exe`, the check from `gameapplication.cpp` looks like:
 
 ```asm
-test eax, eax      ; 85 C0    eax = 是否被修改
-setz r8b           ; 0F 94 /r 未修改（eax==0）时 r8b = 1
+test eax, eax      ; 85 C0    eax = whether files were modified
+setz r8b           ; 0F 94 /r r8b = 1 when unmodified (eax==0)
 call ...
 ```
 
-把 `test eax,eax` 换成 `xor eax,eax`（`31 C0`）：eax 恒为 0，`setz` 恒为 1，"未修改"恒为真。
-`85 C0` → `31 C0`，第二个字节不变，所以实际只改 **1 字节**。
+Replace `test eax,eax` with `xor eax,eax` (`31 C0`): eax is always 0, `setz` is always 1, and "unmodified" is always true.
+`85 C0` → `31 C0`: the second byte is unchanged, so only **1 byte** is actually modified.
 
-## 定位：pattern + anchor，不硬编码地址
+## Locating it: pattern + anchor, no hardcoded address
 
-官方 patcher 的定位规则（`internal/core/signatures.json`）：
+The upstream patcher's rule (`internal/core/signatures.json`):
 
 ```json
 "hoi4.exe": {
@@ -36,51 +38,51 @@ call ...
 }
 ```
 
-约束：
+Constraints:
 
-1. `find` 匹配 `test eax,eax; setz r8b; call`，寄存器字节通配。
-2. 匹配必须位于引用字符串 `Active Mod Count:` 的 `.pdata` 函数内 —— 排除误匹配。
-3. 匹配数必须恰好 1，否则拒绝写入。
-4. 写入前校验 `expect` 字节；先备份、原子写入；运行两次为 no-op。
+1. `find` matches `test eax,eax; setz r8b; call`, with the register byte wildcarded.
+2. The match must live inside the `.pdata` function that references the string `Active Mod Count:` — this rules out false matches.
+3. The match count must be exactly 1, otherwise writing is refused.
+4. `expect` bytes are checked before writing; the file is backed up first and written atomically; running twice is a no-op.
 
-## 1.20 实测
+## Measured on 1.20
 
-| 项 | 值 |
+| Item | Value |
 |---|---|
-| 版本 | Operation Postern v1.20.0.0.8873 (0c4f) |
-| `hoi4.exe` 大小 | 56,556,664 字节 |
-| 差异偏移 | `0x1767AA`（0-based） |
-| 变化 | `0x85 → 0x31` |
-| 差异字节数 | 1 |
+| Version | Operation Postern v1.20.2.1.0f3f (cd8b) |
+| `hoi4.exe` size | 56,600,184 bytes |
+| Diff offset | `0x1769CA` (0-based) |
+| Change | `0x85 → 0x31` |
+| Differing bytes | 1 |
 
-复核：
+Cross-check:
 
 ```powershell
 fc /b hoi4.exe.backup hoi4.exe
-# 0001767AA: 85 31
+# 0001769CA: 85 31
 ```
 
-此前版本 1.19.5.0.7c6c 的同一 gate 位于 `0x17671A`，大小 56,535,160 字节。偏移随版本变化，因此脚本按签名与锚点重新定位，不读取旧偏移。
+The same gate was at `0x1767AA` in 1.20.0.0.8873 (56,556,664 bytes) and at `0x17671A` in 1.19.5.0.7c6c (56,535,160 bytes). Offsets move between versions, so the scripts re-locate the gate by signature and anchor rather than reading an old offset.
 
-## 备份与还原
+## Backup and restore
 
-- patcher 只在没有 `.backup` 时写备份，所以游戏更新后旧备份会保留下来。
-- 版本号直接从 exe 内嵌的 `Operation Postern v<版本>` 字符串提取，不依赖 `launcher-settings.json`；备份与当前 exe 的版本串不同即判为旧备份，即使两者大小相同。
-- 脚本在 `patch` 前会把大小、内嵌版本或 gate 偏移不一致的旧备份改名为 `.backup.old-<时间>`，让 patcher 写入当前版本的备份。
-- 若 exe 已经打补丁但没有可用备份，`patch` 会复制 exe 并把 gate 的 `31 C0` 还原为 `85 C0`，得到与原版逐字节一致的备份。
-- `restore` 在备份与当前 exe 大小、内嵌版本或 gate 偏移不一致时拒绝执行，避免把新版本游戏降级成旧 exe。
+- The patcher only writes `.backup` when none exists, so an old backup survives a game update.
+- The version number is extracted directly from the `Operation Postern v<version>` string embedded in the exe, not from `launcher-settings.json`; if the backup and current exe report different versions it is treated as stale even when both files have the same size.
+- Before `patch`, the script renames a stale backup (size, embedded version, or gate offset mismatch) to `.backup.old-<timestamp>` so the patcher can write a current one.
+- If the exe is already patched but has no usable backup, `patch` copies the exe and reverts the gate from `31 C0` back to `85 C0`, yielding a backup byte-identical to the original.
+- `restore` refuses to run when the backup's size, embedded version, or gate offset differs from the current exe, so it never downgrades the game to an old exe.
 
-## 版本适配
+## Version adaptation
 
-`status` 报 `not supported on this version` 时，说明上游签名未覆盖当前版本：
+When `status` reports `not supported on this version`, the upstream signature does not cover the current build:
 
-1. 用上游 `cmd/toolkit` 重新定位 gate；或按上面的 pattern/anchor 规则人工确认。
-2. 必须验证：锚点函数引用、唯一匹配、`expect` 字节。
-3. 不要盲目改偏移或猜测字节。
+1. Re-locate the gate with the upstream `cmd/toolkit`, or confirm it manually using the pattern/anchor rules above.
+2. Verify: anchor function reference, unique match, `expect` bytes.
+3. Do not blindly edit the offset or guess bytes.
 
-## 局限
+## Limitations
 
-- 只解除 checksum 门；铁人、单人、无作弊规则仍然生效。
-- 游戏更新会覆盖 `hoi4.exe`，需重打。
-- 不影响多人/联机成就（本就禁用）。
-- mod 自己无法实现该功能：验证在引擎 exe 内，mod 脚本无权修改。
+- Only the checksum gate is lifted; Ironman, single player, and no-cheat rules still apply.
+- Game updates overwrite `hoi4.exe`; re-patch afterward.
+- Multiplayer achievements are unaffected (already disabled there).
+- A mod cannot implement this itself: the check lives inside the engine exe, and mod scripts cannot modify it.

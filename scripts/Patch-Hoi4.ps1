@@ -20,6 +20,9 @@
 .PARAMETER ForceDownload
   Re-download the patcher even if a valid copy already exists.
 
+.PARAMETER Language
+  Output language: en or zh. Defaults to the Windows UI language.
+
 .EXAMPLE
   .\scripts\Patch-Hoi4.ps1 -Action patch
 
@@ -31,11 +34,43 @@ param(
     [ValidateSet('patch', 'status', 'restore', 'verify', 'rebuild-backup')]
     [string]$Action = 'patch',
     [string]$GameDir,
-    [switch]$ForceDownload
+    [switch]$ForceDownload,
+    [ValidateSet('en', 'zh')]
+    [string]$Language
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
+if ($Language) { Set-Hoi4Language $Language | Out-Null }
+
+$script:Hoi4Strings['cli.notPatchedRebuild'] = @{
+    en = 'hoi4.exe is not in a patched state ({0}); cannot rebuild the backup. Run -Action patch first.'
+    zh = 'hoi4.exe 不是已打补丁状态（{0}），无法据此重建备份。先运行 -Action patch。'
+}
+$script:Hoi4Strings['cli.restoreRefused'] = @{
+    en = 'Restore refused: {0}.'
+    zh = '拒绝还原：{0}。'
+}
+$script:Hoi4Strings['cli.restoreHint'] = @{
+    en = 'Verify game files in Steam to restore a clean exe, or run -Action patch to rebuild the backup first.'
+    zh = '请用 Steam 验证游戏完整性恢复原版，或先运行 -Action patch 重建备份。'
+}
+$script:Hoi4Strings['cli.restoreCheckFailed'] = @{
+    en = 'Post-restore check failed: {0}'
+    zh = '还原后检查失败：{0}'
+}
+$script:Hoi4Strings['cli.restored'] = @{
+    en = 'Restored: not patched'
+    zh = '已还原：未打补丁'
+}
+$script:Hoi4Strings['cli.patchNotApplied'] = @{
+    en = 'Patch did not take effect: {0}'
+    zh = '补丁未生效：{0}'
+}
+$script:Hoi4Strings['cli.backupUnusable'] = @{
+    en = 'Backup unusable: {0}; rebuilding from the patched exe.'
+    zh = '备份不可用：{0}；正在从已打补丁的 exe 重建。'
+}
 
 $dir = Find-Hoi4Dir -Hint $GameDir
 $exe = Join-Path $dir 'hoi4.exe'
@@ -58,14 +93,16 @@ switch ($Action) {
     }
 
     'verify' {
-        & (Join-Path $PSScriptRoot 'Verify-Patch.ps1') -GameDir $dir
+        $vArgs = @{ GameDir = $dir }
+        if ($Language) { $vArgs.Language = $Language }
+        & (Join-Path $PSScriptRoot 'Verify-Patch.ps1') @vArgs
         exit $LASTEXITCODE
     }
 
     'rebuild-backup' {
         $gate = Get-Hoi4GateState -ExePath $exe
         if ($gate.Status -ne 'patched') {
-            Write-Host "hoi4.exe 不是已打补丁状态（$(Format-Hoi4GateState $gate)），无法据此重建备份。先运行 -Action patch。" -ForegroundColor Red
+            Write-Host (Get-Hoi4Text 'cli.notPatchedRebuild' @((Format-Hoi4GateState $gate))) -ForegroundColor Red
             exit 1
         }
         New-Hoi4BackupFromPatched -ExePath $exe -Log $log
@@ -77,8 +114,8 @@ switch ($Action) {
     'restore' {
         $bak = Get-Hoi4BackupState -ExePath $exe
         if (-not $bak.Usable) {
-            Write-Host "拒绝还原：$($bak.Reason)。" -ForegroundColor Red
-            Write-Host "请用 Steam 验证游戏完整性恢复原版，或先运行 -Action patch 重建备份。" -ForegroundColor Yellow
+            Write-Host (Get-Hoi4Text 'cli.restoreRefused' @($bak.Reason)) -ForegroundColor Red
+            Write-Host (Get-Hoi4Text 'cli.restoreHint') -ForegroundColor Yellow
             exit 1
         }
         Assert-Hoi4NotRunning
@@ -87,10 +124,10 @@ switch ($Action) {
         & $patcher restore $exe
         $after = Get-Hoi4GateState -ExePath $exe
         if ($after.Status -ne 'unpatched') {
-            Write-Host "还原后检查失败：$(Format-Hoi4GateState $after)" -ForegroundColor Red
+            Write-Host (Get-Hoi4Text 'cli.restoreCheckFailed' @((Format-Hoi4GateState $after))) -ForegroundColor Red
             exit 1
         }
-        Write-Host "Restored: 未打补丁" -ForegroundColor Green
+        Write-Host (Get-Hoi4Text 'cli.restored') -ForegroundColor Green
         exit 0
     }
 
@@ -109,18 +146,18 @@ switch ($Action) {
 
         $gate = Get-Hoi4GateState -ExePath $exe
         if ($gate.Status -ne 'patched') {
-            Write-Host ("补丁未生效：{0}" -f (Format-Hoi4GateState $gate)) -ForegroundColor Red
+            Write-Host (Get-Hoi4Text 'cli.patchNotApplied' @((Format-Hoi4GateState $gate))) -ForegroundColor Red
             exit 1
         }
 
         $bak = Get-Hoi4BackupState -ExePath $exe -ExeGate $gate
         if (-not $bak.Usable) {
-            Write-Host "备份不可用：$($bak.Reason)；正在从已打补丁的 exe 重建。" -ForegroundColor Yellow
+            Write-Host (Get-Hoi4Text 'cli.backupUnusable' @($bak.Reason)) -ForegroundColor Yellow
             New-Hoi4BackupFromPatched -ExePath $exe -Log $log
             $bak = Get-Hoi4BackupState -ExePath $exe -ExeGate $gate
         }
 
-        Write-Host ("gate     : {0}（0x{1:X}）" -f (Format-Hoi4GateState $gate), $gate.GateOffset) -ForegroundColor Green
+        Write-Host ("gate     : {0} (0x{1:X})" -f (Format-Hoi4GateState $gate), $gate.GateOffset) -ForegroundColor Green
         Write-Host ("backup   : {0}" -f $bak.Reason) -ForegroundColor Green
         exit 0
     }
