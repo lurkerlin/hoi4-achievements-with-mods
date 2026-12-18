@@ -6,7 +6,7 @@ jobs:
   syntax:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Parse PowerShell scripts
         shell: powershell
@@ -30,7 +30,7 @@ jobs:
     runs-on: windows-latest
     needs: syntax
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Build release archive
         shell: powershell
