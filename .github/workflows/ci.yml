@@ -29,6 +29,8 @@ jobs:
   package:
     runs-on: windows-latest
     needs: syntax
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -49,3 +51,22 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $zip = Get-ChildItem dist -Filter *.zip | Select-Object -First 1
+          if (-not $zip) { throw 'Release archive not found in dist/' }
+          $ErrorActionPreference = 'Continue'
+          $existing = gh release view $tag --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag already exists; updating asset."
+            gh release upload $tag $zip.FullName --clobber
+          } else {
+            gh release create $tag $zip.FullName --title $tag --generate-notes
+          }
+          exit $LASTEXITCODE

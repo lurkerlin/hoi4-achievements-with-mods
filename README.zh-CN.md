@@ -147,6 +147,8 @@ Steam 更新、验证文件完整性、重装都会替换 `hoi4.exe`：
 # -> dist/hoi4-achievements-with-mods-v1.0.1.zip，并输出 SHA-256
 ```
 
+每次 push/PR，CI 会构建 zip 并作为 workflow artifact 上传；推送 `v*` tag 时还会自动创建同名 GitHub Release 并附加该 zip。
+
 **这个工具不能做成 HOI4 创意工坊 mod。** 原因：
 
 - 创意工坊 mod 只能提供游戏数据（`common/`、`gfx/`、`localisation/` 等），不能修改 `hoi4.exe`；

@@ -155,6 +155,8 @@ Release archive (source only, no binaries):
 # -> dist/hoi4-achievements-with-mods-v1.0.1.zip, plus its SHA-256
 ```
 
+CI builds the zip on every push/PR and uploads it as a workflow artifact. Pushing a `v*` tag also publishes it as a GitHub Release.
+
 **This tool cannot be a HOI4 Workshop mod.** Reasons:
 
 - Workshop mods can only provide game data (`common/`, `gfx/`, `localisation/`, etc.) and cannot modify `hoi4.exe`;
